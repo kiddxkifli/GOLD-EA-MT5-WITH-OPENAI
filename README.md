@@ -222,3 +222,29 @@ This section explains the main modules, functions, inputs and runtime behavior i
 
 
 
+
+## NVIDIA NIM streaming example (OpenAI SDK)
+
+If you want to run the `nvidia/nemotron-3-nano-30b-a3b` model using OpenAI's Python SDK against NVIDIA's OpenAI-compatible endpoint, use `nvidia_nemotron_stream.py`.
+
+```bash
+pip install openai
+export NVIDIA_API_KEY="nvapi-..."
+python nvidia_nemotron_stream.py "Your prompt here"
+```
+
+Optional flags:
+- `--hide-reasoning`: suppress reasoning tokens, show only visible assistant output.
+- `--model`, `--temperature`, `--top-p`, `--max-tokens`, `--reasoning-budget` for tuning.
+
+### Using NVIDIA API in `EA-MT5-OPENAI.mq5`
+
+The EA now supports OpenAI-compatible endpoints, including NVIDIA NIM.
+
+Set these EA inputs:
+- `InpOpenAIAPIKey` = your NVIDIA key (`nvapi-...`)
+- `InpOpenAIModel` = `nvidia/nemotron-3-nano-30b-a3b` (or another NVIDIA model)
+- `InpAIBaseURL` = `https://integrate.api.nvidia.com/v1/chat/completions`
+
+Then in MT5, allow the same URL in:
+`Tools -> Options -> Expert Advisors -> Allow WebRequest for listed URL`

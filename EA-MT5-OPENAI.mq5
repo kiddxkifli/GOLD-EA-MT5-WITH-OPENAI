@@ -41,10 +41,11 @@ input int      InpMASlow         = 50;       // Slow MA Period
 input int      InpATRPeriod      = 14;       // ATR Period
 
 input group "═══════════════════════════════════════════════════════"
-input group "OpenAI AI Integration"
+input group "AI API Integration (OpenAI/NVIDIA)"
 input bool     InpUseAI          = true;     // Use AI for Trading Decisions
-input string   InpOpenAIAPIKey   = "YOUR OPENAI HERE";       // OpenAI API Key (sk-...)
-input string   InpOpenAIModel    = "gpt-5-mini"; // OpenAI Model
+input string   InpAIBaseURL      = "https://api.openai.com/v1/chat/completions"; // Compatible endpoint URL
+input string   InpOpenAIAPIKey   = "YOUR OPENAI OR NVIDIA API KEY HERE"; // OpenAI sk-* or NVIDIA nvapi-*
+input string   InpOpenAIModel    = "gpt-5-mini"; // Model (OpenAI: gpt-* | NVIDIA: nvidia/...)
 input int      InpAIUpdateMinutes = 1;      // AI Analysis Update (minutes) - MUST BE 1 for swing trading
 input double   InpAIConfidenceMin = 0.7;    // Minimum AI Confidence (0.0-1.0)
 input bool     InpAIOverride      = true;  // Allow AI to Override Signals
@@ -2076,6 +2077,27 @@ string ParseOpenAIResponse(string jsonResponse)
 }
 
 //+------------------------------------------------------------------+
+//| Resolve AI endpoint URL (OpenAI/NVIDIA compatible)               |
+//+------------------------------------------------------------------+
+string GetAIEndpointURL()
+{
+   string endpoint = InpAIBaseURL;
+
+   // Backward compatibility default
+   if(StringLen(endpoint) == 0) {
+      endpoint = "https://api.openai.com/v1/chat/completions";
+   }
+
+   // If user pasted NVIDIA key but left default OpenAI URL, auto-switch endpoint
+   if(StringFind(InpOpenAIAPIKey, "nvapi-") == 0 && StringFind(endpoint, "api.openai.com") >= 0) {
+      endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
+      Print("ℹ NVIDIA key detected. Auto-switching AI endpoint to: ", endpoint);
+   }
+
+   return endpoint;
+}
+
+//+------------------------------------------------------------------+
 //| Call OpenAI API - FULL IMPLEMENTATION                            |
 //+------------------------------------------------------------------+
 string CallOpenAI(string marketData)
@@ -2131,17 +2153,18 @@ string CallOpenAI(string marketData)
    StringToCharArray(jsonRequest, postData, 0, jsonLen);
    
    // Make the API call
+   string endpointURL = GetAIEndpointURL();
    int timeout = 10000; // 10 seconds timeout
-   int res = WebRequest("POST", "https://api.openai.com/v1/chat/completions", 
+   int res = WebRequest("POST", endpointURL, 
                         headers, timeout, postData, result, resultHeaders);
    
    if(res == -1) {
       int error = GetLastError();
       Print("❌ AI ERROR: WebRequest failed. Error code: ", error);
       if(error == 4060) {
-         Print("   → SOLUTION: Add 'https://api.openai.com' to allowed URLs:");
+         Print("   → SOLUTION: Add your AI endpoint URL to allowed URLs:");
          Print("      Tools > Options > Expert Advisors > Allow WebRequest for listed URL");
-         Print("      Add: https://api.openai.com");
+         Print("      Add: ", endpointURL);
       } else {
          Print("   → Check: 1) Internet connection 2) Firewall settings 3) Broker restrictions");
       }
@@ -2153,14 +2176,14 @@ string CallOpenAI(string marketData)
    
    if(res != 200) {
       string errorResponse = CharArrayToString(result);
-      Print("❌ AI ERROR: OpenAI API returned error code: ", res);
+      Print("❌ AI ERROR: AI API returned error code: ", res);
       Print("   Response: ", errorResponse);
       if(res == 401) {
-         Print("   → SOLUTION: Invalid API key. Check your OpenAI API key in EA settings.");
+         Print("   → SOLUTION: Invalid API key. Check your OpenAI/NVIDIA API key in EA settings.");
       } else if(res == 429) {
-         Print("   → SOLUTION: Rate limit exceeded. Wait a moment or upgrade your OpenAI plan.");
+         Print("   → SOLUTION: Rate limit exceeded. Wait a moment or upgrade your API plan.");
       } else if(res == 500 || res == 503) {
-         Print("   → SOLUTION: OpenAI server error. Try again later.");
+         Print("   → SOLUTION: Provider server error. Try again later.");
       }
       Print("   → Using simulated AI response as fallback.");
       g_AIStatus = "ERROR";
@@ -2170,14 +2193,14 @@ string CallOpenAI(string marketData)
    
    // Parse JSON response
    string jsonResponse = CharArrayToString(result);
-   Print("OpenAI API Success! Response received (length: ", StringLen(jsonResponse), ")");
+   Print("AI API Success! Response received (length: ", StringLen(jsonResponse), ")");
    
    string aiMessage = ParseOpenAIResponse(jsonResponse);
    
    if(StringLen(aiMessage) > 0) {
    g_AIStatus = "ACTIVE";
       g_AIIsActive = true;
-      Print("✓ AI is now ACTIVE - Real OpenAI API is working!");
+      Print("✓ AI is now ACTIVE - Real API endpoint is working!");
       return aiMessage;
    }
    
